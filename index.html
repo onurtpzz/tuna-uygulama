@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<!-- Tuna uygulama kabuğu: telefona "uygulama" olarak kurulur ve Tuna'nın Apps Script sayfasını tam ekran açar.
+     Bu dosyada adres ya da PIN yoktur. Adres kurulumda Tuna'nın kendisinden # ile gelir ve yalnız bu telefonda saklanır. -->
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Tuna</title>
+<meta name="theme-color" content="#0f2340">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tuna">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" type="image/png" sizes="192x192" href="ikon-192.png">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500..800&display=swap">
+<link rel="apple-touch-icon" href="ikon-180.png">
+<style>
+:root { --ust: #0f2340; --alt: #f2f6f9; }
+body.gece { --ust: #030b16; --alt: #03080f; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--ust); color: #fff; overflow: hidden;
+  font: 500 16px/1.4 "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent;
+}
+[hidden] { display: none !important; }
+/* Uygulama: üstte çentik, altta ev çubuğu payı; çerçeve aradaki alanı doldurur. */
+#uygulama { position: fixed; inset: 0; display: flex; flex-direction: column; }
+#uygulama .pay-ust { flex: none; height: env(safe-area-inset-top); background: var(--ust); }
+#uygulama .pay-alt { flex: none; height: env(safe-area-inset-bottom); background: var(--alt); }
+#cerceve { flex: 1; width: 100%; border: 0; display: block; background: var(--alt); }
+/* Kurulum ekranları */
+.ekran {
+  min-height: 100%; display: flex; flex-direction: column; justify-content: center; gap: 18px;
+  padding: calc(28px + env(safe-area-inset-top)) 24px calc(28px + env(safe-area-inset-bottom));
+  background: radial-gradient(130% 60% at 100% 0%, rgba(18, 164, 180, .30) 0%, rgba(18, 164, 180, 0) 65%), linear-gradient(168deg, #0f2340 0%, #0e3a5e 55%, #0b5670 100%);
+  max-width: 520px; margin: 0 auto;
+}
+.ikon { width: 88px; height: 88px; border-radius: 22px; box-shadow: 0 10px 30px rgba(0, 0, 0, .35); }
+h1 { margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -.02em; }
+p { margin: 0; color: #c9e4ec; font-size: 16px; }
+ol { margin: 0; padding-left: 22px; color: #e6f5f8; font-size: 16px; }
+li { margin: 6px 0; }
+b { color: #fff; }
+.kutu { background: rgba(255, 255, 255, .075); border: 1px solid rgba(255, 255, 255, .13); border-radius: 18px; padding: 14px 16px; }
+button, .dugme {
+  font: inherit; border: 0; border-radius: 16px; min-height: 54px; padding: 0 18px; font-size: 17px; font-weight: 800;
+  background: #5fd6e0; color: #0f2340; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center;
+}
+.ikincil { background: rgba(255, 255, 255, .12); color: #fff; font-weight: 700; }
+.bag { background: none; color: #c9e4ec; min-height: 44px; font-weight: 600; text-decoration: underline; padding: 0; }
+input {
+  font: inherit; width: 100%; min-height: 52px; border-radius: 14px; border: 1px solid rgba(255, 255, 255, .25);
+  background: rgba(0, 0, 0, .2); color: #fff; padding: 0 14px; font-size: 15px;
+}
+.hata { color: #f4c55a; font-weight: 700; }
+</style>
+</head>
+<body>
+
+<div id="uygulama" hidden>
+  <div class="pay-ust"></div>
+  <iframe id="cerceve" title="Tuna" allow="clipboard-write; fullscreen"></iframe>
+  <div class="pay-alt"></div>
+</div>
+
+<!-- Kurulum: adres var, ana ekrandan açılmamış -->
+<div class="ekran" id="kur" hidden>
+  <img class="ikon" src="ikon-192.png" alt="">
+  <h1>Tuna'yı kurun</h1>
+  <p>Ana ekrana bir simge gelir; dokununca Tuna adres çubuğu olmadan, uygulama gibi açılır.</p>
+  <button id="yukle" hidden>Yükle</button>
+  <div class="kutu" id="kurIos" hidden>
+    <ol>
+      <li>Alttaki <b>Paylaş</b> düğmesine dokunun (yeni iOS'ta önce <b>•••</b>).</li>
+      <li><b>Ana Ekrana Ekle</b>'yi seçin; "Web uygulaması olarak aç" görünürse açık bırakın.</li>
+      <li><b>Ekle</b>'ye dokunun, sonra ana ekrandaki Tuna'yı açın.</li>
+    </ol>
+  </div>
+  <div class="kutu" id="kurDiger" hidden>
+    <ol>
+      <li>Sağ üstteki <b>⋮</b> menüsüne dokunun.</li>
+      <li><b>Uygulamayı yükle</b>'yi (ya da <b>Ana ekrana ekle → Yükle</b>) seçin.</li>
+    </ol>
+  </div>
+  <p id="kuruldu" hidden><b>Kuruldu.</b> Ana ekrandaki Tuna simgesinden açın.</p>
+  <button class="bag" id="tarayicida">Kurmadan burada aç</button>
+</div>
+
+<!-- Adres yok: Tuna'nın menüsünden açılmamış ya da (iPhone) ana ekran uygulaması ayrı hafıza kullanıyor -->
+<div class="ekran" id="adresEkrani" hidden>
+  <img class="ikon" src="ikon-192.png" alt="">
+  <h1>Tuna adresi</h1>
+  <p>Tuna'da sağ üstteki menü → <b>Ana ekrana ekle</b> → <b>Uygulamayı kur</b>'a dokunun; bu sayfa adresle açılır.
+     Ya da orada <b>Adresi kopyala</b>'ya dokunup buraya yapıştırın.</p>
+  <form id="adresForm">
+    <input id="adresGirdi" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec">
+  </form>
+  <button id="adresKaydet" form="adresForm" type="submit">Kaydet ve aç</button>
+  <p class="hata" id="adresHata" hidden>Bu bir Tuna adresi değil. Adres "https://script.google.com/macros/s/" ile başlayıp "/exec" ile biter.</p>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var ANAHTAR = 'tuna-adres';
+  var DESEN = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]{20,}\/exec$/;
+  var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  var uygulamaMi = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches;
+  function $(id) { return document.getElementById(id); }
+  function oku() { try { return localStorage.getItem(ANAHTAR) || ''; } catch (e) { return ''; } }
+  function yaz(a) { try { localStorage.setItem(ANAHTAR, a); } catch (e) { /* gizli sekme */ } }
+
+  // Android ve masaüstü: manifest kurulumu açar. iPhone'da manifest eklenmez; böylece ana ekran kısayolu
+  // bulunduğu adresi (# ile adres dahil) saklar ve ayrı hafızalı ana ekran uygulaması adresi oradan okur.
+  if (!ios) {
+    var l = document.createElement('link'); l.rel = 'manifest'; l.href = 'manifest.webmanifest';
+    document.head.appendChild(l);
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+  }
+
+  // Adres # ile geldiyse sakla. # kısmı hiçbir sunucuya gönderilmez.
+  function hashOku() {
+    var m = /[#&]adres=([^&]+)/.exec(location.hash);
+    if (!m) return;
+    var gelen = '';
+    try { gelen = decodeURIComponent(m[1]); } catch (e) { /* bozuk */ }
+    if (DESEN.test(gelen)) yaz(gelen);
+    // iPhone'da kurulmadan önce # kalsın (ana ekran kısayolu adresi böyle taşır); diğerlerinde adres çubuğundan sil.
+    if (!ios || uygulamaMi) history.replaceState(null, '', location.pathname);
+  }
+  hashOku();
+
+  function ac(tur) {
+    var adres = oku();
+    if (!adres) return adresSor();
+    document.querySelectorAll('.ekran').forEach(function (e) { e.hidden = true; });
+    $('uygulama').hidden = false;
+    $('cerceve').src = adres + '?kabuk=' + tur;
+  }
+  function adresSor() {
+    document.querySelectorAll('.ekran').forEach(function (e) { e.hidden = true; });
+    $('uygulama').hidden = true;
+    $('adresEkrani').hidden = false;
+  }
+  function kurGoster() {
+    $('kur').hidden = false;
+    $(ios ? 'kurIos' : 'kurDiger').hidden = false;
+  }
+
+  $('adresForm').onsubmit = function (e) {
+    e.preventDefault();
+    var a = $('adresGirdi').value.trim();
+    if (!DESEN.test(a)) { $('adresHata').hidden = false; return; }
+    yaz(a);
+    if (uygulamaMi) ac('uygulama'); else { $('adresEkrani').hidden = true; kurGoster(); }
+  };
+  $('tarayicida').onclick = function () { ac('sekme'); };
+
+  // Chrome kurulum penceresi
+  var istem = null;
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault(); istem = e;
+    $('yukle').hidden = false; $('kurDiger').hidden = true;
+  });
+  $('yukle').onclick = function () {
+    if (!istem) return;
+    istem.prompt();
+    istem.userChoice.then(function () { istem = null; $('yukle').hidden = true; });
+  };
+  window.addEventListener('appinstalled', function () {
+    $('yukle').hidden = true; $('kurDiger').hidden = true; $('kuruldu').hidden = false;
+  });
+
+  // Tuna sayfası gece/gündüz değişince çentik ve alt pay rengini ona uydur.
+  window.addEventListener('message', function (e) {
+    if (!/^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.googleusercontent\.com$/.test(e.origin)) return;
+    var d = e.data || {};
+    if (d.tuna === 'tema') {
+      document.body.classList.toggle('gece', !!d.gece);
+      document.querySelector('meta[name="theme-color"]').setAttribute('content', d.gece ? '#030b16' : '#0f2340');
+    }
+  });
+
+  function basla() {
+    if (!oku()) adresSor();
+    else if (uygulamaMi) ac('uygulama');
+    else { document.querySelectorAll('.ekran').forEach(function (e) { e.hidden = true; }); kurGoster(); }
+  }
+  // Sayfa açıkken yalnız # değişirse (aynı sekmede yeniden "Uygulamayı kur") yeniden değerlendir.
+  window.addEventListener('hashchange', function () { if ($('uygulama').hidden) { hashOku(); basla(); } });
+  basla();
+})();
+</script>
+</body>
+</html>
