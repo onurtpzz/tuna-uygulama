@@ -57,6 +57,31 @@ input {
   background: rgba(0, 0, 0, .2); color: #fff; padding: 0 14px; font-size: 15px;
 }
 .hata { color: #f4c55a; font-weight: 700; }
+/* Bildirim izni: Tuna sayfası ister, izin düğmesi kabuğun kendisinde (telefon izni yalnız buradan sorar). */
+#izinPerde { position: fixed; inset: 0; z-index: 10; display: flex; align-items: flex-end; justify-content: center; background: rgba(6, 16, 32, .55); opacity: 0; transition: opacity .2s ease; }
+#izinPerde.acik { opacity: 1; }
+.izin-kart {
+  width: 100%; max-width: 520px; background: #ffffff; color: #0f2340; border-radius: 24px 24px 0 0;
+  padding: 24px 22px calc(18px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px;
+  transform: translateY(24px); transition: transform .25s cubic-bezier(.2, .9, .25, 1);
+}
+#izinPerde.acik .izin-kart { transform: none; }
+.izin-simge { width: 52px; height: 52px; border-radius: 16px; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #153e75 0%, #0b7383 100%); color: #fff; }
+.izin-simge svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.izin-kart h2 { margin: 2px 0 0; font-size: 22px; font-weight: 800; letter-spacing: -.01em; }
+.izin-kart p { color: #52667c; font-size: 15.5px; }
+.izin-kart p b { color: #0f2340; }
+.izin-kart button { width: 100%; }
+#izinDevam { background: linear-gradient(135deg, #153e75 0%, #0b7383 100%); color: #fff; margin-top: 4px; }
+#izinVazgec { color: #52667c; text-decoration: none; }
+.izin-kart button:focus-visible { outline: 3px solid #12a4b4; outline-offset: 2px; }
+body.gece #izinPerde { background: rgba(0, 0, 0, .7); }
+body.gece .izin-kart { background: #08131f; color: #8badb9; }
+body.gece .izin-kart p { color: #6b8796; }
+body.gece .izin-kart p b { color: #8badb9; }
+body.gece .izin-simge, body.gece #izinDevam { background: linear-gradient(135deg, #102c52 0%, #0b4d58 100%); color: #9ccfd6; }
+body.gece #izinVazgec { color: #6b8796; }
+@media (prefers-reduced-motion: reduce) { #izinPerde, .izin-kart { transition: none; } }
 </style>
 </head>
 <body>
@@ -103,6 +128,17 @@ input {
   <p class="hata" id="adresHata" hidden>Bu bir Tuna adresi değil. Adres "https://script.google.com/macros/s/" ile başlayıp "/exec" ile biter.</p>
 </div>
 
+<div id="izinPerde" hidden>
+  <div class="izin-kart" role="dialog" aria-modal="true" aria-labelledby="izinBaslik">
+    <span class="izin-simge" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></svg></span>
+    <h2 id="izinBaslik">Bildirimlere izin verin</h2>
+    <p>Hemen doktor uyarısı, beslenme zamanı, D vitamini ve aşı hatırlatmaları Tuna kapalıyken de gelsin.</p>
+    <p>Telefon birazdan soracak: <b>İzin Ver</b>'e dokunun.</p>
+    <button id="izinDevam">Devam</button>
+    <button class="bag" id="izinVazgec">Şimdi değil</button>
+  </div>
+</div>
+
 <script>
 (function () {
   'use strict';
@@ -119,8 +155,12 @@ input {
   if (!ios) {
     var l = document.createElement('link'); l.rel = 'manifest'; l.href = 'manifest.webmanifest';
     document.head.appendChild(l);
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
   }
+  // Servis çalışanı her telefonda: dosyaları saklar ve bildirimleri gösterir (iPhone'da da gerekir).
+  var swKayit = null;
+  var swHazir = 'serviceWorker' in navigator
+    ? navigator.serviceWorker.register('sw.js').then(function (k) { swKayit = k; return navigator.serviceWorker.ready; }).then(function (k) { swKayit = k; return k; }).catch(function () { return null; })
+    : Promise.resolve(null);
 
   // Adres # ile geldiyse sakla. # kısmı hiçbir sunucuya gönderilmez.
   function hashOku() {
@@ -175,13 +215,116 @@ input {
     $('yukle').hidden = true; $('kurDiger').hidden = true; $('kuruldu').hidden = false;
   });
 
-  // Tuna sayfası gece/gündüz değişince çentik ve alt pay rengini ona uydur.
+  // ---- Bildirimler. Tuna sayfası (çerçevedeki Google sayfası) mesajla ister; izin ve abonelik burada,
+  // çünkü bildirimi gösteren servis çalışanı bu sitenindir. Abonelik (telefonun bildirim adresi ve
+  // anahtarları) yalnız Tuna sayfasına geri verilir; o da PIN'le Tuna'nın tablosuna kaydeder.
+  function bilDestek() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+  function b64Bayt(s) {
+    s = String(s).replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4) s += '=';
+    var h = atob(s), b = new Uint8Array(h.length);
+    for (var i = 0; i < h.length; i++) b[i] = h.charCodeAt(i);
+    return b;
+  }
+  function baytB64(buf) {
+    var b = new Uint8Array(buf), s = '';
+    for (var i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);
+    return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function cevap(kaynak, koken, m) {
+    m.tuna = 'bildirim';
+    try { kaynak.postMessage(m, koken); } catch (e) { /* sayfa kapandı */ }
+  }
+  function izin() { return 'Notification' in window ? Notification.permission : 'default'; }
+  function mevcutAbonelik() {
+    if (!bilDestek()) return Promise.resolve(null);
+    return swHazir.then(function (k) { return k ? k.pushManager.getSubscription() : null; });
+  }
+
+  var bilIstek = null; // { kaynak, koken, anahtar }: izin düğmesine basılınca kime cevap verilecek
+  function izinAc(istek) {
+    bilIstek = istek;
+    var p = $('izinPerde');
+    p.hidden = false;
+    void p.offsetWidth;
+    p.classList.add('acik');
+    $('izinDevam').focus();
+  }
+  function izinKapat() {
+    var p = $('izinPerde');
+    p.classList.remove('acik');
+    setTimeout(function () { if (!p.classList.contains('acik')) p.hidden = true; }, 250);
+  }
+  // Düğmeye basış bu sayfada olduğu için telefon izin penceresini gösterir. subscribe() ilk iş olarak
+  // çağrılır (iPhone izin sorusunu ancak dokunuşun hemen ardından gösterir).
+  $('izinDevam').onclick = function () {
+    var istek = bilIstek;
+    izinKapat();
+    if (!istek || !swKayit) return;
+    var s;
+    try {
+      s = swKayit.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64Bayt(istek.anahtar) });
+    } catch (err) {
+      s = Promise.reject(err);
+    }
+    s.then(function (a) {
+      cevap(istek.kaynak, istek.koken, { tip: 'abone', abonelik: a.toJSON() });
+    }, function (err) {
+      var iz = izin();
+      cevap(istek.kaynak, istek.koken, {
+        tip: 'hata', izin: iz, neden: iz === 'denied' ? 'reddedildi' : (err && err.name === 'NotAllowedError' ? 'iptal' : 'hata'),
+        mesaj: 'Bildirim açılamadı: ' + (err && err.message || err)
+      });
+    });
+  };
+  $('izinVazgec').onclick = function () {
+    var istek = bilIstek;
+    izinKapat();
+    if (istek) cevap(istek.kaynak, istek.koken, { tip: 'hata', neden: 'iptal', izin: izin() });
+  };
+
+  function bildirimMesaji(d, kaynak, koken) {
+    if (d.komut === 'durum') {
+      mevcutAbonelik().then(function (a) {
+        cevap(kaynak, koken, { tip: 'durum', destek: bilDestek() && !!swKayit, izin: izin(), abonelik: a ? a.toJSON() : null });
+      }, function () {
+        cevap(kaynak, koken, { tip: 'durum', destek: false, izin: izin(), abonelik: null });
+      });
+    } else if (d.komut === 'ac') {
+      if (!bilDestek() || !/^[A-Za-z0-9_-]{86,88}$/.test(String(d.anahtar || ''))) {
+        cevap(kaynak, koken, { tip: 'hata', neden: 'desteklenmiyor', izin: izin(), mesaj: 'Bu telefon bildirim desteklemiyor.' });
+        return;
+      }
+      mevcutAbonelik().then(function (a) {
+        var anahtar = a && a.options && a.options.applicationServerKey;
+        // Aynı anahtarla zaten açık: yeniden sormadan ver.
+        if (a && (!anahtar || baytB64(anahtar) === d.anahtar)) {
+          cevap(kaynak, koken, { tip: 'abone', abonelik: a.toJSON() });
+          return;
+        }
+        // Başka anahtarla açılmış eski abonelik varsa önce kapat, sonra izin düğmesini göster.
+        return (a ? a.unsubscribe() : Promise.resolve()).then(function () {
+          izinAc({ kaynak: kaynak, koken: koken, anahtar: d.anahtar });
+        });
+      }).catch(function (err) {
+        cevap(kaynak, koken, { tip: 'hata', neden: 'hata', izin: izin(), mesaj: 'Bildirim açılamadı: ' + (err && err.message || err) });
+      });
+    } else if (d.komut === 'kapat') {
+      mevcutAbonelik().then(function (a) { return a ? a.unsubscribe() : null; }).then(function () {
+        cevap(kaynak, koken, { tip: 'kapandi' });
+      }, function () { cevap(kaynak, koken, { tip: 'kapandi' }); });
+    }
+  }
+
+  // Tuna sayfasından gelen mesajlar: gece/gündüz rengi ve bildirim istekleri.
   window.addEventListener('message', function (e) {
     if (!/^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.googleusercontent\.com$/.test(e.origin)) return;
     var d = e.data || {};
     if (d.tuna === 'tema') {
       document.body.classList.toggle('gece', !!d.gece);
       document.querySelector('meta[name="theme-color"]').setAttribute('content', d.gece ? '#030b16' : '#0f2340');
+    } else if (d.tuna === 'bildirim' && e.source) {
+      bildirimMesaji(d, e.source, e.origin);
     }
   });
 
