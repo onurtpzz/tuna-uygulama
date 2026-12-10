@@ -3,7 +3,7 @@
 //    Yalnız bu sitenin dosyaları; Google'a giden isteklere dokunmaz.
 // 2) Tuna'nın bildirimlerini gösterir. İçerik telefona şifreli gelir, tarayıcı çözer; burada yalnız gösterilir.
 //    Hiçbir yere gönderilmez, saklanmaz.
-var SURUM = 'tuna-kabuk-2';
+var SURUM = 'tuna-kabuk-3';
 var DOSYALAR = ['./', 'index.html', 'manifest.webmanifest', 'ikon-180.png', 'ikon-192.png', 'ikon-512.png'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(SURUM).then(function (c) { return c.addAll(DOSYALAR); }).then(function () { return self.skipWaiting(); }));

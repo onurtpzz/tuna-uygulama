@@ -162,12 +162,23 @@ body.gece #izinVazgec { color: #6b8796; }
     ? navigator.serviceWorker.register('sw.js').then(function (k) { swKayit = k; return navigator.serviceWorker.ready; }).then(function (k) { swKayit = k; return k; }).catch(function () { return null; })
     : Promise.resolve(null);
 
+  // Kişisel bağlantı: #adres=…&anahtar=…&kisi=… . Anahtar yalnız bu telefonda saklanır ve yalnız bu
+  // kabuğun çerçevesindeki Tuna sayfasına mesajla verilir; sunucu her istekte doğrular.
+  var ANAHTAR_K = 'tuna-anahtar', KISI_K = 'tuna-kisi';
+  function okuK(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+  function yazK(k, v) { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) { /* gizli sekme */ } }
+  function parca(ad) {
+    var m = new RegExp('[#&]' + ad + '=([^&]+)').exec(location.hash);
+    if (!m) return '';
+    try { return decodeURIComponent(m[1]); } catch (e) { return ''; }
+  }
+
   // Adres # ile geldiyse sakla. # kısmı hiçbir sunucuya gönderilmez.
   function hashOku() {
-    var m = /[#&]adres=([^&]+)/.exec(location.hash);
-    if (!m) return;
-    var gelen = '';
-    try { gelen = decodeURIComponent(m[1]); } catch (e) { /* bozuk */ }
+    var gelen = parca('adres');
+    if (!gelen) return;
+    var anahtar = parca('anahtar'), kisi = parca('kisi');
+    if (/^[a-f0-9]{64}$/.test(anahtar)) { yazK(ANAHTAR_K, anahtar); yazK(KISI_K, kisi.slice(0, 40)); }
     if (DESEN.test(gelen)) yaz(gelen);
     // iPhone'da kurulmadan önce # kalsın (ana ekran kısayolu adresi böyle taşır); diğerlerinde adres çubuğundan sil.
     if (!ios || uygulamaMi) history.replaceState(null, '', location.pathname);
@@ -325,8 +336,22 @@ body.gece #izinVazgec { color: #6b8796; }
       document.querySelector('meta[name="theme-color"]').setAttribute('content', d.gece ? '#030b16' : '#0f2340');
     } else if (d.tuna === 'bildirim' && e.source) {
       bildirimMesaji(d, e.source, e.origin);
+    } else if (d.tuna === 'kimlik' && e.source && cerceveden(e.source)) {
+      if (d.komut === 'ver') {
+        try { e.source.postMessage({ tuna: 'kimlik', tip: 'kimlik', anahtar: okuK(ANAHTAR_K), kisi: okuK(KISI_K) }, e.origin); } catch (x) { /* kapandı */ }
+      } else if (d.komut === 'unut') {
+        yazK(ANAHTAR_K, ''); yazK(KISI_K, '');
+      }
     }
   });
+  /** Mesaj bu kabuğun çerçevesindeki Tuna sayfasından mı (Google sayfayı iç içe çerçevelerde açar)? */
+  function cerceveden(w) {
+    var hedef = $('cerceve').contentWindow;
+    try {
+      for (var i = 0; i < 5 && w; i++) { if (w === hedef) return true; if (w === w.parent) break; w = w.parent; }
+    } catch (x) { /* erişilemez */ }
+    return false;
+  }
 
   function basla() {
     if (!oku()) adresSor();
